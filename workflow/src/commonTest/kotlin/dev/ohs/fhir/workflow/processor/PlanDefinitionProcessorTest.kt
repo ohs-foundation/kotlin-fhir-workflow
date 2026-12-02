@@ -16,10 +16,12 @@
 package dev.ohs.fhir.workflow.processor
 
 import dev.ohs.fhir.model.r4.ActivityDefinition
+import dev.ohs.fhir.model.r4.Boolean as FhirBoolean
 import dev.ohs.fhir.model.r4.Canonical
 import dev.ohs.fhir.model.r4.Code
 import dev.ohs.fhir.model.r4.CodeableConcept
 import dev.ohs.fhir.model.r4.Coding
+import dev.ohs.fhir.model.r4.CommunicationRequest
 import dev.ohs.fhir.model.r4.Dosage
 import dev.ohs.fhir.model.r4.Enumeration
 import dev.ohs.fhir.model.r4.Expression
@@ -371,6 +373,67 @@ class PlanDefinitionProcessorTest {
   }
 
   @Test
+  fun shouldCopyDoNotPerformWhenKindIsMedicationRequest() = runTest {
+    val repo = InMemoryWorkflowRepository()
+    val pd =
+      repo.planForKind(
+        ActivityDefinition.RequestResourceType.MedicationRequest,
+        doNotPerform = true,
+      )
+    val processor =
+      PlanDefinitionProcessor(ExpressionEvaluatorRouter(), RepositoryCanonicalResolver(repo))
+    val ctx = EvaluationContext(subject = Patient(id = "p1"), today = LocalDate(2026, 7, 7))
+    val carePlan = processor.apply(pd, ctx)
+
+    val medicationRequest = carePlan.contained.filterIsInstance<MedicationRequest>().single()
+    assertEquals(true, medicationRequest.doNotPerform?.value)
+  }
+
+  @Test
+  fun shouldCopyDoNotPerformWhenKindIsServiceRequest() = runTest {
+    val repo = InMemoryWorkflowRepository()
+    val pd =
+      repo.planForKind(ActivityDefinition.RequestResourceType.ServiceRequest, doNotPerform = true)
+    val processor =
+      PlanDefinitionProcessor(ExpressionEvaluatorRouter(), RepositoryCanonicalResolver(repo))
+    val ctx = EvaluationContext(subject = Patient(id = "p1"), today = LocalDate(2026, 7, 7))
+    val carePlan = processor.apply(pd, ctx)
+
+    val serviceRequest = carePlan.contained.filterIsInstance<ServiceRequest>().single()
+    assertEquals(true, serviceRequest.doNotPerform?.value)
+  }
+
+  @Test
+  fun shouldCopyDoNotPerformWhenKindIsCommunicationRequest() = runTest {
+    val repo = InMemoryWorkflowRepository()
+    val pd =
+      repo.planForKind(
+        ActivityDefinition.RequestResourceType.CommunicationRequest,
+        doNotPerform = true,
+      )
+    val processor =
+      PlanDefinitionProcessor(ExpressionEvaluatorRouter(), RepositoryCanonicalResolver(repo))
+    val ctx = EvaluationContext(subject = Patient(id = "p1"), today = LocalDate(2026, 7, 7))
+    val carePlan = processor.apply(pd, ctx)
+
+    val communicationRequest = carePlan.contained.filterIsInstance<CommunicationRequest>().single()
+    assertEquals(true, communicationRequest.doNotPerform?.value)
+  }
+
+  @Test
+  fun shouldLeaveDoNotPerformUnsetWhenActivityDefinitionDoesNotDeclareIt() = runTest {
+    val repo = InMemoryWorkflowRepository()
+    val pd = repo.planForKind(ActivityDefinition.RequestResourceType.MedicationRequest)
+    val processor =
+      PlanDefinitionProcessor(ExpressionEvaluatorRouter(), RepositoryCanonicalResolver(repo))
+    val ctx = EvaluationContext(subject = Patient(id = "p1"), today = LocalDate(2026, 7, 7))
+    val carePlan = processor.apply(pd, ctx)
+
+    val medicationRequest = carePlan.contained.filterIsInstance<MedicationRequest>().single()
+    assertEquals(null, medicationRequest.doNotPerform)
+  }
+
+  @Test
   fun shouldLinkInstantiatedRequestToItsActivityDefinition() = runTest {
     val adUrl = "https://ohs.fhir.org/ActivityDefinition/ad-1"
     val service = InMemoryWorkflowRepository()
@@ -571,6 +634,7 @@ class PlanDefinitionProcessorTest {
     profile: Canonical? = null,
     priority: ActivityDefinition.RequestPriority? = null,
     dosage: List<Dosage> = listOf(),
+    doNotPerform: Boolean? = null,
   ): PlanDefinition {
     val adUrl = "https://ohs.fhir.org/ActivityDefinition/ad-1"
     registerUriIndex("ActivityDefinition", "url") {
@@ -587,6 +651,7 @@ class PlanDefinitionProcessorTest {
         profile = profile,
         priority = priority?.let { Enumeration(value = it) },
         dosage = dosage,
+        doNotPerform = doNotPerform?.let { FhirBoolean(value = it) },
       )
     )
     return PlanDefinition(

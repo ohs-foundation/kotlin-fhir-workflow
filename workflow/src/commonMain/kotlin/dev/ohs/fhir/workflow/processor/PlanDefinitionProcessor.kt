@@ -168,10 +168,11 @@ class PlanDefinitionProcessor(
    * Instantiates a proposal-intent request resource from the action's referenced
    * [ActivityDefinition], choosing the concrete type from its `kind` (MedicationRequest,
    * ServiceRequest, CommunicationRequest, or Task as the default). Static fields (`profile`,
-   * `code`, medication `product`, `priority` and `dosage`) are copied, and `dynamicValue`
-   * expressions from both the [ActivityDefinition] and the action are evaluated and written back
-   * (the action's overriding the ActivityDefinition's on matching paths). Returns null when the
-   * action has no resolvable definition.
+   * `code`, medication `product`, `priority`, `dosage`, and `doNotPerform` except on a Task, which
+   * has no such element) are copied, and `dynamicValue` expressions from both the
+   * [ActivityDefinition] and the action are evaluated and written back (the action's overriding the
+   * ActivityDefinition's on matching paths). Returns null when the action has no resolvable
+   * definition.
    */
   private suspend fun instantiateRequest(
     planDefinition: PlanDefinition,
@@ -197,6 +198,7 @@ class PlanDefinitionProcessor(
             subject = subject,
             basedOn = listOf(basedOn),
             dosageInstruction = ad.dosage,
+            doNotPerform = ad.doNotPerform,
           )
 
         ActivityDefinition.RequestResourceType.ServiceRequest ->
@@ -209,6 +211,7 @@ class PlanDefinitionProcessor(
             code = ad.code,
             subject = subject,
             basedOn = listOf(basedOn),
+            doNotPerform = ad.doNotPerform,
           )
 
         ActivityDefinition.RequestResourceType.CommunicationRequest ->
@@ -218,6 +221,7 @@ class PlanDefinitionProcessor(
             status = Enumeration(value = CommunicationRequest.RequestStatus.Active),
             subject = subject,
             basedOn = listOf(basedOn),
+            doNotPerform = ad.doNotPerform,
           )
 
         else ->
