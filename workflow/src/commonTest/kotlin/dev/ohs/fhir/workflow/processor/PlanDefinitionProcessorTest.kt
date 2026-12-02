@@ -565,6 +565,81 @@ class PlanDefinitionProcessorTest {
     assertFailsWith<Exception> { processor.apply(pd, ctx) }
   }
 
+  @Test
+  fun shouldSkipDynamicValueWhenExpressionResultIsEmpty() = runTest {
+    val repo = InMemoryWorkflowRepository()
+    val pd =
+      repo.planWithPriorityDynamicValue(
+        "Patient.extension.where(url = 'http://example.org/priority').value"
+      )
+    val processor =
+      PlanDefinitionProcessor(ExpressionEvaluatorRouter(), RepositoryCanonicalResolver(repo))
+    val ctx = EvaluationContext(subject = Patient(id = "p1"), today = LocalDate(2026, 7, 13))
+    val carePlan = processor.apply(pd, ctx)
+
+    val medicationRequest = carePlan.contained.filterIsInstance<MedicationRequest>().single()
+    assertEquals("routine", medicationRequest.priority?.value?.code)
+  }
+
+  @Test
+  fun shouldThrowWhenDynamicValueExpressionFailsToEvaluate() = runTest {
+    val repo = InMemoryWorkflowRepository()
+    val pd = repo.planWithPriorityDynamicValue("Patient.notAFunction()")
+    val processor =
+      PlanDefinitionProcessor(ExpressionEvaluatorRouter(), RepositoryCanonicalResolver(repo))
+    val ctx = EvaluationContext(subject = Patient(id = "p1"), today = LocalDate(2026, 7, 13))
+    assertFailsWith<IllegalStateException> { processor.apply(pd, ctx) }
+  }
+
+  /**
+   * Creates an ActivityDefinition whose `priority` is `routine`, with a `dynamicValue` that writes
+   * the result of [expression] to `priority`, and returns a PlanDefinition with one action for it.
+   */
+  private suspend fun InMemoryWorkflowRepository.planWithPriorityDynamicValue(
+    expression: String
+  ): PlanDefinition {
+    val adUrl = "https://ohs.fhir.org/ActivityDefinition/ad-1"
+    registerUriIndex("ActivityDefinition", "url") {
+      listOf((it as ActivityDefinition).url?.value ?: "")
+    }
+    create(
+      ActivityDefinition(
+        id = "ad-1",
+        url = Uri(value = adUrl),
+        status = Enumeration(value = PublicationStatus.Active),
+        kind = Enumeration(value = ActivityDefinition.RequestResourceType.MedicationRequest),
+        product =
+          ActivityDefinition.Product.CodeableConcept(
+            CodeableConcept(text = FhirString(value = "Apple"))
+          ),
+        priority = Enumeration(value = ActivityDefinition.RequestPriority.Routine),
+        dynamicValue =
+          listOf(
+            ActivityDefinition.DynamicValue(
+              path = FhirString(value = "priority"),
+              expression =
+                Expression(
+                  language =
+                    ExtensibleEnumeration.of(value = Expression.ExpressionLanguage.Text_Fhirpath),
+                  expression = FhirString(value = expression),
+                ),
+            )
+          ),
+      )
+    )
+    return PlanDefinition(
+      id = "pd-1",
+      status = Enumeration(value = PublicationStatus.Active),
+      action =
+        listOf(
+          PlanDefinition.Action(
+            id = "a1",
+            definition = PlanDefinition.Action.Definition.Canonical(Canonical(value = adUrl)),
+          )
+        ),
+    )
+  }
+
   private suspend fun InMemoryWorkflowRepository.planForKind(
     kind: ActivityDefinition.RequestResourceType,
     product: ActivityDefinition.Product? = null,

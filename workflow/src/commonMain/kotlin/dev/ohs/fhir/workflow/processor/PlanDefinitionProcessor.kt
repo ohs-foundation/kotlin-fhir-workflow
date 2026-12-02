@@ -255,24 +255,23 @@ class PlanDefinitionProcessor(
     if (writes.isEmpty()) return resource
     var json = fhirJson.encodeToJsonElement(Resource.serializer(), resource).jsonObject
     for (write in writes) {
-      val value = evaluateSingle(write.expression, context)
+      val value = evaluateSingle(write.expression, context) ?: continue
       json = DynamicValueApplier.set(json, write.path, value)
     }
     return fhirJson.decodeFromJsonElement(Resource.serializer(), json)
   }
 
+  /**
+   * Returns the first value of the expression's result as JSON, or null when the result is empty.
+   */
   private suspend fun evaluateSingle(
     expression: Expression,
     context: EvaluationContext,
-  ): JsonElement =
+  ): JsonElement? =
     when (val result = evaluator.evaluate(expression.toProtocolExpression(), context)) {
       is EvaluationResult.Bool -> JsonPrimitive(result.value)
 
-      is EvaluationResult.Values ->
-        evaluatedValueToJson(
-          result.value.firstOrNull()
-            ?: throw IllegalStateException("dynamicValue expression produced no value")
-        )
+      is EvaluationResult.Values -> result.value.firstOrNull()?.let { evaluatedValueToJson(it) }
 
       is EvaluationResult.Failure ->
         throw IllegalStateException("dynamicValue failed to evaluate: ${result.message}")

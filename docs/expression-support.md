@@ -43,7 +43,8 @@ It helps to separate them, because FHIRPath, CQL, and StructureMap do not all si
 
 - **Applicability conditions** — `action.condition` of kind `applicability`.
 - **`dynamicValue`** — evaluate an expression and write the result at a path on the generated
-  resource (the write is a reflection-free JSON path-setter).
+  resource (the write is a reflection-free JSON path-setter). An empty result skips the write, so the
+  element keeps the value it had.
 - **Kind-aware instantiation** — `ActivityDefinition.kind` (a finite valueset) selects the request
   type (`MedicationRequest` / `ServiceRequest` / `CommunicationRequest` / `Task` default), and static
   fields plus `dynamicValue` populate it.
@@ -73,8 +74,6 @@ It helps to separate them, because FHIRPath, CQL, and StructureMap do not all si
 
 ### 3. This implementation
 
-- **`dynamicValue` empty result throws** rather than skipping the write — an empty FHIRPath result is
-  a valid outcome, so a "skip on empty" refinement is a likely follow-up.
 - **Single value only** — the first evaluated value is written; multi-cardinality results are deferred.
 - **JSON-shaped path contract** — `dynamicValue` paths use explicit list indices
   (`dosageInstruction[0].…`) and concrete choice names (`medicationCodeableConcept`, not
@@ -126,4 +125,5 @@ gaps §1 above. It remains deferred until a KMP ELM runtime exists.
 - Use **unquoted units** in date math (`today() - 5 years`).
 - Write `dynamicValue` paths **JSON-shaped**: explicit list indices and concrete choice element names.
 - Expect **fail-loud** behavior: an unsupported language, a non-boolean condition, or an evaluation
-  failure throws rather than silently skipping.
+  failure throws rather than silently skipping. An empty `dynamicValue` result is not a failure: the
+  write is skipped.
